@@ -70,7 +70,7 @@ async def got_phone(event: MessageEvent, state: T_State, phone: str = ArgStr()):
 
     try:
         url = f"{sing_server_url()}{ncm_cfg.ncm_login_endpoint}"
-        response = await HTTPXClient.post(url, json={"phone": phone, "ctcode": 86})
+        response = await HTTPXClient.post(url, json={"phone": phone, "ctcode": 86}, headers=ncm_api_headers() or None)
 
         if response and response.json().get("code", 0) == 200:
             await ncm_login_cmd.send("验证码已发送，请查收短信。")
@@ -98,6 +98,7 @@ async def got_captcha(event: MessageEvent, state: T_State, captcha: str = ArgStr
         response = await HTTPXClient.post(
             url,
             json={"phone": phone, "captcha": captcha, "ctcode": 86},
+            headers=ncm_api_headers() or None,
         )
 
         if response and response.json().get("success"):
@@ -117,7 +118,7 @@ async def handle_logout(event: MessageEvent):
 
     try:
         url = f"{sing_server_url()}{ncm_cfg.ncm_logout_endpoint}"
-        response = await HTTPXClient.post(url)
+        response = await HTTPXClient.post(url, headers=ncm_api_headers() or None)
         if response and response.json().get("success"):
             logger.info(format_plugin_event("ncm_logout", f"Bot [{event.self_id}] logged out of NetEase Cloud Music"))
             await ncm_logout_cmd.finish("已成功退出网易云音乐账号。")
@@ -137,7 +138,7 @@ async def handle_logout(event: MessageEvent):
 async def is_ncm_logged_in():
     try:
         url = f"{sing_server_url()}{ncm_cfg.ncm_login_status_endpoint}"
-        response = await HTTPXClient.get(url)
+        response = await HTTPXClient.get(url, headers=ncm_api_headers() or None)
         if response and response.json().get("success"):
             return True
         return False

@@ -9,6 +9,8 @@ from pallas.api.logging import format_plugin_event
 from pallas.api.utils import HTTPXClient
 from ulid import ULID
 
+from pallas_plugin_tts.config import tts_auth_headers
+
 from .config import get_sing_config, sing_server_url
 from .ncm_login import get_song_id
 
@@ -170,7 +172,7 @@ async def submit_registered_task(
 ) -> tuple[object | None, str]:
     await TaskManager.add_task(request_id, payload)
     try:
-        response = await HTTPXClient.post(url, json=body)
+        response = await HTTPXClient.post(url, json=body, headers=tts_auth_headers() or None)
     except Exception as exc:
         logger.warning("sing task submission to [{}] failed: {}", url, exc)
         await TaskManager.remove_task(request_id)

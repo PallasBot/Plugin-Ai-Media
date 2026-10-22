@@ -3,6 +3,11 @@
 本文件依据 git tag 历史整理，版本号遵循[语义化版本](https://semver.org/lang/zh-CN/)。
 新提交合入后请在 `## [Unreleased]` 下记录，发布时随版本 tag 归档。
 
+## [Unreleased]
+
+- fix(sing): 网易云登录、退出、状态查询与点歌提交补齐媒体服务认证头
+- chore(deps): 声明 anyio、msgpack、multidict 运行时安全下限
+
 ## [4.3.19] - 2026-10-09
 
 - 网易云歌曲搜索与详情改由媒体服务处理；文本搜索和歌曲详情须配置媒体服务 Bearer Token，并与 AI 侧 `PALLAS_AI_API_TOKEN` 一致，未配置时接口返回 HTTP 503

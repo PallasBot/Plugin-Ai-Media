@@ -165,6 +165,11 @@ def _bootstrap_stub_modules() -> None:
     ncm_login.get_song_title_with_artist = None
     _install_stub("pallas_plugin_sing.ncm_login", ncm_login)
 
+    _install_stub("pallas_plugin_tts", types.ModuleType("pallas_plugin_tts"))
+    tts_config = types.ModuleType("pallas_plugin_tts.config")
+    tts_config.tts_auth_headers = lambda cfg=None: {}
+    _install_stub("pallas_plugin_tts.config", tts_config)
+
 
 _bootstrap_stub_modules()
 
@@ -249,7 +254,7 @@ async def test_play_dispatch_uses_request_id_endpoint_and_keeps_request_id_task(
     async def fake_remove_task(task_id: str) -> None:
         removed.append(task_id)
 
-    async def fake_post(url: str, json: dict | None = None):
+    async def fake_post(url: str, json: dict | None = None, **_kwargs):
         requests.append((url, dict(json or {})))
         return DummyResponse("remote-play-task-id")
 
@@ -293,7 +298,7 @@ async def test_request_song_updates_sing_progress(monkeypatch: pytest.MonkeyPatc
         calls.append("register")
         added.append((task_id, dict(payload)))
 
-    async def fake_post(url: str, json: dict | None = None):
+    async def fake_post(url: str, json: dict | None = None, **_kwargs):
         calls.append("post")
         assert url.endswith("/api/request/local-request-id")
         assert json == {"song_id": 1474697449}
