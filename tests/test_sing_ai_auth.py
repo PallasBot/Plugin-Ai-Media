@@ -232,3 +232,62 @@ async def test_httpx_client_does_not_follow_cross_origin_redirect(monkeypatch: p
 
     # 302 未被跟随，Authorization 只发往 AI 目标 origin，未泄漏给重定向目标
     assert seen == [(f"{AI_ORIGIN}/api/sing/req-1", f"Bearer {TOKEN}")]
+
+
+@pytest.mark.asyncio
+async def test_request_song_lookup_failure_returns_original_failed_reply(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(submission_mod, "get_sing_config", lambda: make_sing_config())
+    monkeypatch.setattr(submission_mod, "get_song_id", AsyncMock(return_value=None))
+
+    reply = await submission_mod.submit_request_song(
+        submission_mod.RequestSongSubmission(bot_id=1, group_id=2, user_id=3, song_name="不存在")
+    )
+
+    assert reply == submission_mod.FAILED_REPLY
+
+
+@pytest.mark.asyncio
+async def test_submit_registered_task_exception_cleans_up_and_returns_short_failure(
+    monkeypatch: pytest.MonkeyPatch,
+    ai_token: str,
+) -> None:
+    tasks = FakeTaskManager()
+    monkeypatch.setattr(submission_mod, "TaskManager", tasks)
+    monkeypatch.setattr(
+        submission_mod.HTTPXClient,
+        "post",
+        AsyncMock(side_effect=RuntimeError("offline")),
+    )
+
+    response, task_id = await submission_mod.submit_registered_task(
+        request_id="req-err",
+        payload={"bot_id": 1, "group_id": 2, "user_id": 3, "task_type": "sing", "start_time": 0.0},
+        url=f"{AI_ORIGIN}/api/sing/req-err",
+        body={"speaker": "pallas"},
+    )
+
+    assert response is None
+    assert task_id == ""
+    assert tasks.removed == ["req-err"]
+
+
+@pytest.mark.asyncio
+async def test_tts_submission_exception_returns_short_reply(
+    monkeypatch: pytest.MonkeyPatch,
+    ai_token: str,
+) -> None:
+    tasks = FakeTaskManager()
+    monkeypatch.setattr(tts_service, "TaskManager", tasks)
+    monkeypatch.setattr(tts_service, "tts_server_url", lambda cfg=None: AI_ORIGIN)
+    monkeypatch.setattr(tts_service.HTTPXClient, "post", AsyncMock(side_effect=RuntimeError("offline")))
+
+    error = await tts_service.submit_tts_request({
+        "request_id": "req-tts-err",
+        "bot_id": 1,
+        "group_id": 2,
+        "user_id": 3,
+        "text": "你好",
+    })
+
+    assert error == tts_service.TTS_SUBMIT_FAILED_REPLY
+    assert tasks.removed == ["req-tts-err"]

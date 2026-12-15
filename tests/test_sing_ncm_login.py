@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 import pytest
@@ -121,4 +122,33 @@ async def test_get_song_id_returns_none_for_missing_token_or_invalid_response(
 
     monkeypatch.setattr(ncm_login, "ncm_api_headers", lambda: {"Authorization": "Bearer secret-token"})
     get.return_value = JsonResponse({"song_id": "not numeric"})
+    assert await ncm_login.get_song_id("青花瓷") is None
+
+
+@pytest.mark.asyncio
+async def test_ncm_sms_failure_finishes_without_asking_captcha(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(
+        ncm_login,
+        "HTTPXClient",
+        SimpleNamespace(
+            post=AsyncMock(return_value=JsonResponse({"code": 500})),
+            get=AsyncMock(),
+        ),
+    )
+    monkeypatch.setattr(ncm_login, "sing_server_url", lambda: "http://media:9099")
+    finish = AsyncMock()
+    monkeypatch.setattr(ncm_login.ncm_login_cmd, "finish", finish)
+    state = {"need_phone": True}
+
+    await ncm_login.got_phone(SimpleNamespace(self_id=1001), state, phone="13800138000")
+
+    assert "need_captcha" not in state
+    finish.assert_awaited_once_with("验证码发送失败，请稍后重试。")
+
+
+@pytest.mark.asyncio
+async def test_get_song_id_returns_none_when_request_raises(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(ncm_login, "HTTPXClient", SimpleNamespace(get=AsyncMock(side_effect=RuntimeError("offline"))))
+    monkeypatch.setattr(ncm_login, "ncm_api_headers", lambda: {"Authorization": "Bearer secret-token"})
+
     assert await ncm_login.get_song_id("青花瓷") is None

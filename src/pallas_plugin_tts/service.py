@@ -10,6 +10,7 @@ from pallas.core.shared.utils import HTTPXClient
 from .config import get_tts_config, tts_auth_headers, tts_server_url
 
 TTS_TASK_TYPE = "tts"
+TTS_SUBMIT_FAILED_REPLY = "语音合成提交失败，请稍后再试。"
 
 
 def response_task_id(response) -> str:
@@ -70,12 +71,17 @@ async def submit_tts_request(payload: dict) -> str | None:
             f"from user [{user_id}], {len(text)} chars",
         )
     )
-    response = await HTTPXClient.post(
-        url,
-        json={"text": text},
-        headers=headers or None,
-        timeout=float(cfg.tts_timeout_sec),
-    )
+    try:
+        response = await HTTPXClient.post(
+            url,
+            json={"text": text},
+            headers=headers or None,
+            timeout=float(cfg.tts_timeout_sec),
+        )
+    except Exception as exc:
+        logger.warning("tts task submission to [{}] failed: {}", url, exc)
+        await TaskManager.remove_task(request_id)
+        return TTS_SUBMIT_FAILED_REPLY
     if not response:
         logger.warning(
             "Bot [{}] tts request [{}] to [{}] failed in group [{}]",
@@ -85,11 +91,11 @@ async def submit_tts_request(payload: dict) -> str | None:
             group_id,
         )
         await TaskManager.remove_task(request_id)
-        return "语音合成提交失败，稍后再试或检查媒体服务。"
+        return TTS_SUBMIT_FAILED_REPLY
     remote_task_id = response_task_id(response)
     if not remote_task_id:
         await TaskManager.remove_task(request_id)
-        return "语音合成没有返回任务号，请检查媒体服务日志。"
+        return TTS_SUBMIT_FAILED_REPLY
     task_part = f", task [{remote_task_id}]" if remote_task_id != request_id else ""
     logger.info(
         format_plugin_event(

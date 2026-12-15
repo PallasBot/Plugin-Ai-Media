@@ -3,8 +3,9 @@
 本文件依据 git tag 历史整理，版本号遵循[语义化版本](https://semver.org/lang/zh-CN/)。
 新提交合入后请在 `## [Unreleased]` 下记录，发布时随版本 tag 归档。
 
-## [Unreleased]
+## [4.3.20] - 2026-12-15
 
+- 修复点歌/唱歌媒体服务异常时静默，统一回原失败梗文；精简牛牛说与网易云登录失败提示
 - fix(sing): 网易云登录、退出、状态查询与点歌提交补齐媒体服务认证头
 - chore(deps): 声明 anyio、msgpack、multidict 运行时安全下限
 

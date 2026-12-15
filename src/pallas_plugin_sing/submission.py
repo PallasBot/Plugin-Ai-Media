@@ -176,7 +176,7 @@ async def submit_registered_task(
     except Exception as exc:
         logger.warning("sing task submission to [{}] failed: {}", url, exc)
         await TaskManager.remove_task(request_id)
-        raise
+        return None, ""
     remote_task_id = response_task_id(response)
     if not response or not remote_task_id:
         await TaskManager.remove_task(request_id)
@@ -301,7 +301,7 @@ async def submit_play(request: PlaySubmission) -> str:
     return ACCEPTED_REPLY
 
 
-async def submit_request_song(request: RequestSongSubmission) -> str | None:
+async def submit_request_song(request: RequestSongSubmission) -> str:
     plugin_config = get_sing_config()
     logger.info(
         format_plugin_event(
@@ -312,7 +312,7 @@ async def submit_request_song(request: RequestSongSubmission) -> str | None:
     )
     song_id = await get_song_id(request.song_name)
     if not song_id:
-        return None
+        return FAILED_REPLY
     request_id = str(ULID())
     payload = task_payload(
         bot_id=request.bot_id,

@@ -37,7 +37,7 @@ __plugin_meta__ = PluginMetadata(
     name="牛牛说",
     description="把文字念成语音发出去。",
     usage=join_usage(
-        usage_line("牛牛说 〈文本〉", "侧车 TTS 合成语音"),
+        usage_line("牛牛说 你好呀", "文字转语音"),
     ),
     type="application",
     homepage=PLUGIN_HOMEPAGE,
@@ -91,13 +91,10 @@ __plugin_meta__ = PluginMetadata(
                 "func": "牛牛说",
                 "trigger_method": "on_command",
                 "trigger_scene": SCENE_GROUP,
-                "trigger_condition": "牛牛说 〈文本〉",
+                "trigger_condition": "牛牛说 你好呀",
                 "command_permission": f"{PLUGIN_ID}.speak",
                 "brief_des": "文字转语音",
-                "detail_des": (
-                    "「牛牛说」后须加空格再跟正文。依赖 AI Runtime TTS；"
-                    "酒后对话自动附带语音见智能对话配置，与本命令独立。"
-                ),
+                "detail_des": "在「牛牛说」后加空格跟上要念的内容，例如「牛牛说 你好呀」。",
             },
         ],
         "knowledge_sources": [
@@ -109,9 +106,8 @@ __plugin_meta__ = PluginMetadata(
                     {
                         "title": "牛牛说",
                         "content": (
-                            "发送「牛牛说 内容」（中间有空格）可将文字合成语音发出；"
-                            "需安装 pallas-plugin-ai-media 并启用 TTS，配置侧车 AI Runtime。"
-                            "酒后对话是否自动跟语音由智能对话里的「酒后附带语音」配置决定。"
+                            "发送「牛牛说 你好呀」（中间有空格）可将文字合成语音发出；"
+                            "酒后对话是否自动跟语音由智能对话配置决定。"
                         ),
                         "keywords": "牛牛说,TTS,语音,念,读出来,念出来",
                     },

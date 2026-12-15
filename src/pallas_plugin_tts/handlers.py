@@ -19,15 +19,12 @@ __all__ = ["extract_speak_text", "handle_speak", "is_speak_command_text", "respo
 async def handle_speak(ctx: PluginHandlerContext) -> None:
     cfg = get_tts_config()
     if not cfg.tts_enable:
-        await ctx.finish("语音合成未启用，请在插件「牛牛说」配置页打开开关。")
+        await ctx.finish("牛牛说还没开启，请稍后再试。")
         return
 
     route = (cfg.tts_route or "sidecar").strip().lower()
-    if route == "cloud":
-        await ctx.finish("云端语音通路尚未接入，请将「语音通路」改为侧车后再试。")
-        return
     if route != "sidecar":
-        await ctx.finish("未知的语音通路配置，请改为侧车。")
+        await ctx.finish("牛牛说暂时不可用，请稍后再试。")
         return
 
     if not ctx.is_group or ctx.group_id is None:
@@ -42,7 +39,7 @@ async def handle_speak(ctx: PluginHandlerContext) -> None:
 
     text = extract_speak_text(raw) if raw.startswith("牛牛说") else raw
     if not text:
-        await ctx.finish("用法：牛牛说 〈要念的内容〉（「牛牛说」后请加空格）")
+        await ctx.finish("用法：牛牛说 你好呀（「牛牛说」后加空格）。")
         return
     max_chars = int(cfg.tts_max_chars)
     if len(text) > max_chars:

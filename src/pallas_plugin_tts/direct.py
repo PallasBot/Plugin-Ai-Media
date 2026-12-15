@@ -22,20 +22,18 @@ TTS_PREFIX = "牛牛说"
 async def speak(context: DirectCommandContext) -> DirectCommandResult:
     cfg = get_tts_config()
     if not cfg.tts_enable:
-        return reply("语音合成未启用，请在插件「牛牛说」配置页打开开关。")
+        return reply("牛牛说还没开启，请稍后再试。")
 
     route = (cfg.tts_route or "sidecar").strip().lower()
-    if route == "cloud":
-        return reply("云端语音通路尚未接入，请将「语音通路」改为侧车后再试。")
     if route != "sidecar":
-        return reply("未知的语音通路配置，请改为侧车。")
+        return reply("牛牛说暂时不可用，请稍后再试。")
 
     raw = context.command_text.strip()
     if not is_speak_command_text(raw):
         return matcher_fallback("invalid_command_shape")
     text = extract_speak_text(raw)
     if not text:
-        return reply("用法：牛牛说 〈要念的内容〉（「牛牛说」后请加空格）")
+        return reply("用法：牛牛说 你好呀（「牛牛说」后加空格）。")
     max_chars = int(cfg.tts_max_chars)
     if len(text) > max_chars:
         return reply(f"太长了，请控制在 {max_chars} 字以内。")

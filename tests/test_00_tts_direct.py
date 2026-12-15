@@ -136,3 +136,18 @@ async def test_submit_tts_request_registers_callback_before_remote_submit(monkey
 
     assert error is None
     assert calls == ["register", "post"]
+
+
+@pytest.mark.asyncio
+async def test_tts_direct_uses_short_user_messages(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(direct_mod, "get_tts_config", lambda: tts_config(tts_enable=False))
+    disabled = await direct_mod.speak(make_context("牛牛说 你好"))
+    assert disabled.replies[0].message == "牛牛说还没开启，请稍后再试。"
+
+    monkeypatch.setattr(direct_mod, "get_tts_config", lambda: tts_config(tts_route="cloud"))
+    unavailable = await direct_mod.speak(make_context("牛牛说 你好"))
+    assert unavailable.replies[0].message == "牛牛说暂时不可用，请稍后再试。"
+
+    monkeypatch.setattr(direct_mod, "get_tts_config", lambda: tts_config())
+    missing = await direct_mod.speak(make_context("牛牛说"))
+    assert missing.replies[0].message == "用法：牛牛说 你好呀（「牛牛说」后加空格）。"

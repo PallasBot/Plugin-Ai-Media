@@ -50,11 +50,11 @@ async def handle_first_receive(event: MessageEvent, state: T_State):
 
     # 检查是否已经登录
     if await is_ncm_logged_in():
-        await ncm_login_cmd.finish("已登录")
+        await ncm_login_cmd.finish("已登录网易云音乐。")
         return
 
     state["need_phone"] = True
-    await ncm_login_cmd.send("请输入手机号：")
+    await ncm_login_cmd.send("请输入 11 位手机号，例如：13800138000。")
 
 
 @ncm_login_cmd.got("phone")
@@ -64,21 +64,22 @@ async def got_phone(event: MessageEvent, state: T_State, phone: str = ArgStr()):
 
     phone = phone.strip()
     if not re.match(r"^1[3-9]\d{9}$", phone):
-        await ncm_login_cmd.reject("手机号格式不正确，请重新输入：")
+        await ncm_login_cmd.reject("手机号格式不正确，请重新输入 11 位手机号：")
 
     state["phone"] = phone
 
     try:
         url = f"{sing_server_url()}{ncm_cfg.ncm_login_endpoint}"
         response = await HTTPXClient.post(url, json={"phone": phone, "ctcode": 86}, headers=ncm_api_headers() or None)
+        sent = bool(response and response.json().get("code", 0) == 200)
+    except Exception as exc:
+        logger.warning("NetEase Cloud Music SMS request failed: {}", exc)
+        sent = False
 
-        if response and response.json().get("code", 0) == 200:
-            await ncm_login_cmd.send("验证码已发送，请查收短信。")
-        else:
-            await ncm_login_cmd.send("验证码发送失败")
-
-    except Exception:
-        await ncm_login_cmd.send("验证码发送失败")
+    if not sent:
+        await ncm_login_cmd.finish("验证码发送失败，请稍后重试。")
+        return
+    await ncm_login_cmd.send("验证码已发送，请查收短信并回复验证码。")
     state["need_captcha"] = True
 
 
@@ -89,7 +90,7 @@ async def got_captcha(event: MessageEvent, state: T_State, captcha: str = ArgStr
 
     captcha = captcha.strip()
     if not re.match(r"^\d{4,8}$", captcha):
-        await ncm_login_cmd.reject("验证码格式不正确，请重新输入：")
+        await ncm_login_cmd.reject("验证码格式不正确，请输入 4～8 位数字验证码：")
 
     phone = state["phone"]
 
@@ -132,7 +133,7 @@ async def handle_logout(event: MessageEvent):
         await ncm_logout_cmd.finish("无法连接到服务器，请检查网络或服务器状态。")
     except Exception as e:
         logger.error(f"ncm logout unexpected error: {e}", exc_info=True)
-        await ncm_logout_cmd.finish(f"登出过程中出现错误: {e!s}，请稍后重试。")
+        await ncm_logout_cmd.finish("登出失败，请稍后重试。")
 
 
 async def is_ncm_logged_in():
@@ -156,12 +157,16 @@ async def get_song_id(song_name: str):
     if not headers:
         return None
 
-    response = await HTTPXClient.get(
-        f"{sing_server_url()}/v1/ncm/search",
-        params={"q": song_name},
-        headers=headers,
-        timeout=NCM_SEARCH_TIMEOUT,
-    )
+    try:
+        response = await HTTPXClient.get(
+            f"{sing_server_url()}/v1/ncm/search",
+            params={"q": song_name},
+            headers=headers,
+            timeout=NCM_SEARCH_TIMEOUT,
+        )
+    except Exception as exc:
+        logger.warning("NetEase Cloud Music song search failed: {}", exc)
+        return None
     if response is None:
         return None
 
@@ -187,11 +192,15 @@ async def get_song_title_with_artist(song_id):
     if not headers:
         return None
 
-    response = await HTTPXClient.get(
-        f"{sing_server_url()}/v1/ncm/songs/{song_id}",
-        headers=headers,
-        timeout=NCM_SEARCH_TIMEOUT,
-    )
+    try:
+        response = await HTTPXClient.get(
+            f"{sing_server_url()}/v1/ncm/songs/{song_id}",
+            headers=headers,
+            timeout=NCM_SEARCH_TIMEOUT,
+        )
+    except Exception as exc:
+        logger.warning("NetEase Cloud Music song detail lookup failed: {}", exc)
+        return None
     if response is None:
         return None
 
