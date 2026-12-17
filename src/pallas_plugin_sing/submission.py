@@ -205,6 +205,9 @@ async def submit_sing(request: SingSubmission) -> str:
         task_type="sing",
     )
     payload["song_id"] = song_id
+    payload["speaker"] = request.speaker
+    payload["chunk_index"] = request.chunk_index
+    payload["key"] = request.key
     url = f"{sing_server_url(plugin_config)}{plugin_config.sing_endpoint}/{request_id}"
     logger.info(
         format_plugin_event(
@@ -266,6 +269,7 @@ async def submit_play(request: PlaySubmission) -> str:
         user_id=request.user_id,
         task_type="play",
     )
+    payload["speaker"] = request.speaker
     url = f"{sing_server_url(plugin_config)}{plugin_config.play_endpoint}/{request_id}"
     logger.info(
         format_plugin_event(

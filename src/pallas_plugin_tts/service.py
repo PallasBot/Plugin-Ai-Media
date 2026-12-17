@@ -50,6 +50,7 @@ async def submit_tts_request(payload: dict) -> str | None:
         "task_type": TTS_TASK_TYPE,
         "start_time": time.time(),
         "voice_only": True,
+        "text_chars": len(text),
     }
     await TaskManager.add_task(request_id, task_payload)
 
