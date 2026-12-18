@@ -6,6 +6,7 @@ from nonebot import logger
 from pallas.api.config import TaskManager
 from pallas.api.logging import format_plugin_event
 
+from pallas_plugin_ai_media_runtime.conn import media_submit_origin
 from pallas_plugin_ai_media_runtime.submit import dispatch_media_task, post_once
 from pallas_plugin_ai_media_runtime.submit import response_task_id as response_task_id
 
@@ -42,7 +43,10 @@ async def submit_tts_request(payload: dict) -> str | None:
     endpoint = (cfg.tts_endpoint or "/v1/tts").strip() or "/v1/tts"
     if not endpoint.startswith("/"):
         endpoint = f"/{endpoint}"
-    url = f"{tts_server_url(cfg)}{endpoint.rstrip('/')}/{request_id}"
+    base = tts_server_url(cfg)
+    if (origin := media_submit_origin(base)) is not None:
+        task_payload["media_submit_origin"] = origin
+    url = f"{base}{endpoint.rstrip('/')}/{request_id}"
     headers = tts_auth_headers(cfg)
     logger.info(
         format_plugin_event(

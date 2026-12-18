@@ -8,6 +8,7 @@ from pallas.api.config import GroupConfig, SingProgress, TaskManager
 from pallas.api.logging import format_plugin_event
 from ulid import ULID
 
+from pallas_plugin_ai_media_runtime.conn import media_submit_origin
 from pallas_plugin_ai_media_runtime.submit import dispatch_media_task, post_once
 from pallas_plugin_ai_media_runtime.submit import response_status_code as response_status_code
 from pallas_plugin_ai_media_runtime.submit import response_task_id as response_task_id
@@ -184,7 +185,10 @@ async def submit_sing(request: SingSubmission) -> str:
     payload["speaker"] = request.speaker
     payload["chunk_index"] = request.chunk_index
     payload["key"] = request.key
-    url = f"{sing_server_url(plugin_config)}{plugin_config.sing_endpoint}/{request_id}"
+    base = sing_server_url(plugin_config)
+    if (origin := media_submit_origin(base)) is not None:
+        payload["media_submit_origin"] = origin
+    url = f"{base}{plugin_config.sing_endpoint}/{request_id}"
     logger.info(
         format_plugin_event(
             "sing",
@@ -252,7 +256,10 @@ async def submit_play(request: PlaySubmission) -> str:
         task_type="play",
     )
     payload["speaker"] = request.speaker
-    url = f"{sing_server_url(plugin_config)}{plugin_config.play_endpoint}/{request_id}"
+    base = sing_server_url(plugin_config)
+    if (origin := media_submit_origin(base)) is not None:
+        payload["media_submit_origin"] = origin
+    url = f"{base}{plugin_config.play_endpoint}/{request_id}"
     logger.info(
         format_plugin_event(
             "play",
@@ -313,7 +320,10 @@ async def submit_request_song(request: RequestSongSubmission) -> str:
         task_type="request",
     )
     payload["song_id"] = song_id
-    url = f"{sing_server_url(plugin_config)}{plugin_config.request_endpoint}/{request_id}"
+    base = sing_server_url(plugin_config)
+    if (origin := media_submit_origin(base)) is not None:
+        payload["media_submit_origin"] = origin
+    url = f"{base}{plugin_config.request_endpoint}/{request_id}"
     logger.info(
         format_plugin_event(
             "request",

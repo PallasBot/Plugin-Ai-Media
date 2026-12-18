@@ -32,7 +32,7 @@ def response_status_code(response) -> int | None:
 
 
 async def post_once(url, *, json, headers, timeout_sec=10.0):
-    async with httpx.AsyncClient(follow_redirects=False, timeout=timeout_sec) as client:
+    async with httpx.AsyncClient(follow_redirects=False, trust_env=False, timeout=timeout_sec) as client:
         return await client.post(url, json=json, headers=headers)
 
 
@@ -41,7 +41,17 @@ async def record_rejection(task_manager, request_id: str, failure_class: str) ->
     try:
         parameters = signature(remove).parameters
         if "failure_class" in parameters or any(p.kind == Parameter.VAR_KEYWORD for p in parameters.values()):
-            await remove(request_id, failure_class=failure_class)
+            try:
+                await remove(request_id, failure_class=failure_class)
+            except ValueError as exc:
+                # The old Bot validates this keyword before touching any binding.
+                # Do not retry cleanup for arbitrary errors or an ambiguous remote response.
+                if (
+                    failure_class not in {"connect_failed", "submit_rejected"}
+                    or str(exc) != "invalid media submission failure"
+                ):
+                    raise
+                await remove(request_id, failure_class="submit_failed")
         else:
             await remove(request_id)
     except Exception:
@@ -59,14 +69,17 @@ async def dispatch_media_task(task_manager, post, *, request_id, payload, url, b
     try:
         response = await post(url, json=body, headers=headers, timeout_sec=timeout_sec)
     except (httpx.ConnectError, httpx.ConnectTimeout, httpx.PoolTimeout, httpx.InvalidURL, httpx.UnsupportedProtocol):
-        await record_rejection(task_manager, request_id, "submit_failed")
+        await record_rejection(task_manager, request_id, "connect_failed")
         return MediaSubmission("failed")
     except Exception:
         logger.warning("Media task [{}] dispatch outcome unknown; retaining callback binding", request_id)
         return MediaSubmission("unknown")
     status = response_status_code(response)
-    if status is not None and 400 <= status < 500 and status not in {408, 409, 425}:
-        reason = "auth_failed" if status in {401, 403} else "queue_failed" if status == 429 else "submit_failed"
+    # Limit cleanup to established pre-dispatch client rejection statuses.
+    # In particular, 409 may belong to another binding, and proxy statuses
+    # such as 499/407, 408/425 and every 5xx are not proof of non-dispatch.
+    if status in {400, 401, 403, 404, 405, 410, 413, 415, 422, 429}:
+        reason = "auth_failed" if status in {401, 403} else "queue_failed" if status == 429 else "submit_rejected"
         await record_rejection(task_manager, request_id, reason)
         return MediaSubmission("failed", status=status)
     if status is not None and 200 <= status < 300 and (remote_id := response_task_id(response)):
