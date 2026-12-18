@@ -4,9 +4,9 @@ import importlib
 import sys
 import types
 from pathlib import Path
+from unittest.mock import AsyncMock
 
 import pytest
-
 
 ROOT = Path(__file__).resolve().parents[1]
 SRC = ROOT / "src"
@@ -321,6 +321,7 @@ async def test_request_song_updates_sing_progress(monkeypatch: pytest.MonkeyPatc
     monkeypatch.setattr(submission_mod, "post_once", fake_post)
     monkeypatch.setattr(sing_mod, "finish_on_cooldown", fake_finish_on_cooldown)
     monkeypatch.setattr(submission_mod, "get_song_id", fake_get_song_id)
+    monkeypatch.setattr(submission_mod, "get_song_title_with_artist", AsyncMock(return_value=None))
     monkeypatch.setattr(submission_mod, "ULID", lambda: "local-request-id")
 
     with pytest.raises(sing_mod.FinishedException):

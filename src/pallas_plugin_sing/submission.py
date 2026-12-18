@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import time
 from dataclasses import dataclass
 
@@ -15,7 +16,7 @@ from pallas_plugin_ai_media_runtime.submit import response_task_id as response_t
 from pallas_plugin_tts.config import tts_auth_headers
 
 from .config import get_sing_config, sing_server_url
-from .ncm_login import get_song_id
+from .ncm_login import get_song_id, get_song_title_with_artist
 
 ACCEPTED_REPLY = "欢呼吧！"
 UNKNOWN_REPLY = "媒体任务暂未确认，请先等待结果，不要重复提交。"
@@ -160,6 +161,26 @@ async def submit_registered_task(*, request_id: str, payload: dict, url: str, bo
     )
 
 
+SONG_DETAILS_TIMEOUT = 1.0
+
+
+async def enrich_song_details(payload: dict, song_id: int | str) -> None:
+    """Optional display metadata from the final ID; never change the dispatch binding."""
+    try:
+        async with asyncio.timeout(SONG_DETAILS_TIMEOUT):
+            detail = await get_song_title_with_artist(song_id, single_attempt_timeout=SONG_DETAILS_TIMEOUT)
+    except Exception:
+        # Cancellation inherits BaseException and must propagate before registration.
+        return
+    if detail is None:
+        return
+    title, artists = detail
+    if title:
+        payload["song_name"] = title
+        if artists:
+            payload["song_artist"] = " / ".join(artists)
+
+
 async def submit_sing(request: SingSubmission) -> str:
     if request.group_id <= 0:
         return GROUP_ONLY_REPLY
@@ -182,6 +203,7 @@ async def submit_sing(request: SingSubmission) -> str:
         task_type="sing",
     )
     payload["song_id"] = song_id
+    await enrich_song_details(payload, song_id)
     payload["speaker"] = request.speaker
     payload["chunk_index"] = request.chunk_index
     payload["key"] = request.key
@@ -320,6 +342,7 @@ async def submit_request_song(request: RequestSongSubmission) -> str:
         task_type="request",
     )
     payload["song_id"] = song_id
+    await enrich_song_details(payload, song_id)
     base = sing_server_url(plugin_config)
     if (origin := media_submit_origin(base)) is not None:
         payload["media_submit_origin"] = origin

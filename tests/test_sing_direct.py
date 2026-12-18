@@ -226,6 +226,7 @@ async def test_submit_sing_registers_before_post_and_preserves_binding_without_a
     )
     monkeypatch.setattr(submission_mod, "get_sing_config", lambda: config)
     monkeypatch.setattr(submission_mod, "get_song_id", AsyncMock(return_value=1474697449))
+    monkeypatch.setattr(submission_mod, "get_song_title_with_artist", AsyncMock(return_value=None))
     monkeypatch.setattr(submission_mod, "sing_server_url", lambda _config: "http://media")
     monkeypatch.setattr(submission_mod, "ULID", lambda: "request-1")
     monkeypatch.setattr(submission_mod.TaskManager, "add_task", add_task)

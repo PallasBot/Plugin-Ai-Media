@@ -184,7 +184,7 @@ def ncm_api_headers() -> dict[str, str] | None:
     return tts_auth_headers() or None
 
 
-async def get_song_title_with_artist(song_id):
+async def get_song_title_with_artist(song_id, *, single_attempt_timeout: float | None = None):
     """查询歌曲名与歌手列表，返回 (歌名, [歌手...])；无有效结果时返回 None。"""
     if isinstance(song_id, bool) or not str(song_id).isdigit():
         return None
@@ -193,13 +193,21 @@ async def get_song_title_with_artist(song_id):
         return None
 
     try:
-        response = await HTTPXClient.get(
-            f"{sing_server_url()}/v1/ncm/songs/{song_id}",
-            headers=headers,
-            timeout=NCM_SEARCH_TIMEOUT,
-        )
+        url = f"{sing_server_url()}/v1/ncm/songs/{song_id}"
+        if single_attempt_timeout is None:
+            # Preserve the existing interactive song-title command's behavior.
+            response = await HTTPXClient.get(url, headers=headers, timeout=NCM_SEARCH_TIMEOUT)
+        else:
+            # The shared Bot HTTP client retries transport errors. Submission metadata
+            # is optional, so use one request and never follow redirects or retry.
+            async with httpx.AsyncClient(
+                timeout=single_attempt_timeout, follow_redirects=False, trust_env=False
+            ) as client:
+                response = await client.get(url, headers=headers)
+                response.raise_for_status()
     except Exception as exc:
-        logger.warning("NetEase Cloud Music song detail lookup failed: {}", exc)
+        if single_attempt_timeout is None:
+            logger.warning("NetEase Cloud Music song detail lookup failed: {}", exc)
         return None
     if response is None:
         return None
@@ -211,11 +219,13 @@ async def get_song_title_with_artist(song_id):
     if not isinstance(payload, dict):
         return None
 
-    name = str(payload.get("name") or "").strip()
-    if not name:
+    raw_name = payload.get("name")
+    if not isinstance(raw_name, str) or not (name := raw_name.strip()):
         return None
     raw_artists = payload.get("artists")
     artists = (
-        [str(artist).strip() for artist in raw_artists if str(artist).strip()] if isinstance(raw_artists, list) else []
+        [artist.strip() for artist in raw_artists if isinstance(artist, str) and artist.strip()]
+        if isinstance(raw_artists, list)
+        else []
     )
     return name, artists
