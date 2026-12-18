@@ -49,6 +49,7 @@ async def speak(context: DirectCommandContext) -> DirectCommandResult:
             "group_id": context.group_id,
             "user_id": int(context.event.user_id),
             "text": text,
+            "message_id": context.message_id,
         },
         idempotency_key=f"tts:{context.bot_id}:{context.group_id}:{context.message_id}",
     )

@@ -1,7 +1,9 @@
 # 更新日志
 
 本文件依据 git tag 历史整理，版本号遵循[语义化版本](https://semver.org/lang/zh-CN/)。
-新提交合入后请在 `## [Unreleased]` 下记录，发布时随版本 tag 归档。
+新提交合入后请在 `## [Unreleased]
+
+- 明确划分提交拒绝和结果不明；保留不明任务的回调绑定，不自动重提。` 下记录，发布时随版本 tag 归档。
 
 ## [Unreleased]
 

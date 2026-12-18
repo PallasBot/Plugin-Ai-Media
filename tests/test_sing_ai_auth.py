@@ -38,6 +38,7 @@ class FakeTaskManager:
 
     async def add_task(self, request_id: str, payload: dict) -> None:
         self.added.append((request_id, payload))
+        return "ok"
 
     async def remove_task(self, request_id: str) -> None:
         self.removed.append(request_id)
@@ -76,7 +77,7 @@ def patch_sing_env(monkeypatch: pytest.MonkeyPatch, endpoint_response: JsonRespo
     monkeypatch.setattr(submission_mod, "get_sing_config", lambda: make_sing_config())
     monkeypatch.setattr(submission_mod, "sing_server_url", lambda cfg=None: AI_ORIGIN)
     post = AsyncMock(return_value=endpoint_response)
-    monkeypatch.setattr(submission_mod.HTTPXClient, "post", post)
+    monkeypatch.setattr(submission_mod, "post_once", post)
     return post
 
 
@@ -127,7 +128,7 @@ async def test_submit_registered_task_omits_header_without_token(monkeypatch: py
     monkeypatch.setattr(submission_mod, "TaskManager", FakeTaskManager())
     monkeypatch.setattr(submission_mod, "tts_auth_headers", dict)
     post = AsyncMock(return_value=JsonResponse({"task_id": "remote"}))
-    monkeypatch.setattr(submission_mod.HTTPXClient, "post", post)
+    monkeypatch.setattr(submission_mod, "post_once", post)
 
     await submission_mod.submit_registered_task(
         request_id="req-1",
@@ -200,7 +201,7 @@ async def test_tts_submission_sends_bearer(monkeypatch: pytest.MonkeyPatch, ai_t
     monkeypatch.setattr(tts_service, "TaskManager", FakeTaskManager())
     monkeypatch.setattr(tts_service, "tts_server_url", lambda cfg=None: AI_ORIGIN)
     post = AsyncMock(return_value=JsonResponse({"task_id": "tts-1"}))
-    monkeypatch.setattr(tts_service.HTTPXClient, "post", post)
+    monkeypatch.setattr(tts_service, "post_once", post)
 
     error = await tts_service.submit_tts_request({
         "request_id": "req-tts",
@@ -224,11 +225,8 @@ async def test_httpx_client_does_not_follow_cross_origin_redirect(monkeypatch: p
         return httpx.Response(302, headers={"Location": "http://evil.example/steal"})
 
     client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
-    monkeypatch.setattr(submission_mod.HTTPXClient, "_client", client)
-    try:
-        await submission_mod.HTTPXClient.post(f"{AI_ORIGIN}/api/sing/req-1", json={}, headers=BEARER)
-    finally:
-        await client.aclose()
+    monkeypatch.setattr(httpx, "AsyncClient", lambda **_kwargs: client)
+    await submission_mod.post_once(f"{AI_ORIGIN}/api/sing/req-1", json={}, headers=BEARER)
 
     # 302 未被跟随，Authorization 只发往 AI 目标 origin，未泄漏给重定向目标
     assert seen == [(f"{AI_ORIGIN}/api/sing/req-1", f"Bearer {TOKEN}")]
@@ -254,20 +252,20 @@ async def test_submit_registered_task_exception_cleans_up_and_returns_short_fail
     tasks = FakeTaskManager()
     monkeypatch.setattr(submission_mod, "TaskManager", tasks)
     monkeypatch.setattr(
-        submission_mod.HTTPXClient,
-        "post",
-        AsyncMock(side_effect=RuntimeError("offline")),
+        submission_mod,
+        "post_once",
+        AsyncMock(side_effect=httpx.ConnectError("offline")),
     )
 
-    response, task_id = await submission_mod.submit_registered_task(
+    result = await submission_mod.submit_registered_task(
         request_id="req-err",
         payload={"bot_id": 1, "group_id": 2, "user_id": 3, "task_type": "sing", "start_time": 0.0},
         url=f"{AI_ORIGIN}/api/sing/req-err",
         body={"speaker": "pallas"},
     )
 
-    assert response is None
-    assert task_id == ""
+    assert result.state == "failed"
+    assert result.remote_task_id == ""
     assert tasks.removed == ["req-err"]
 
 
@@ -279,7 +277,7 @@ async def test_tts_submission_exception_returns_short_reply(
     tasks = FakeTaskManager()
     monkeypatch.setattr(tts_service, "TaskManager", tasks)
     monkeypatch.setattr(tts_service, "tts_server_url", lambda cfg=None: AI_ORIGIN)
-    monkeypatch.setattr(tts_service.HTTPXClient, "post", AsyncMock(side_effect=RuntimeError("offline")))
+    monkeypatch.setattr(tts_service, "post_once", AsyncMock(side_effect=httpx.ConnectError("offline")))
 
     error = await tts_service.submit_tts_request({
         "request_id": "req-tts-err",

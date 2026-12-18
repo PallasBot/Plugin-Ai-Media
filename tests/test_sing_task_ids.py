@@ -215,6 +215,8 @@ class DummyConfig:
 
 
 class DummyResponse:
+    status_code = 200
+
     def __init__(self, task_id: str) -> None:
         self._task_id = task_id
 
@@ -250,6 +252,7 @@ async def test_play_dispatch_uses_request_id_endpoint_and_keeps_request_id_task(
 
     async def fake_add_task(task_id: str, payload: dict) -> None:
         added.append((task_id, dict(payload)))
+        return "ok"
 
     async def fake_remove_task(task_id: str) -> None:
         removed.append(task_id)
@@ -265,7 +268,7 @@ async def test_play_dispatch_uses_request_id_endpoint_and_keeps_request_id_task(
     monkeypatch.setattr(submission_mod, "GroupConfig", DummyConfig)
     monkeypatch.setattr(submission_mod.TaskManager, "add_task", fake_add_task)
     monkeypatch.setattr(submission_mod.TaskManager, "remove_task", fake_remove_task)
-    monkeypatch.setattr(submission_mod.HTTPXClient, "post", fake_post)
+    monkeypatch.setattr(submission_mod, "post_once", fake_post)
     monkeypatch.setattr(submission_mod, "ULID", lambda: "local-request-id")
     monkeypatch.setattr(sing_mod, "finish_on_cooldown", fake_finish_on_cooldown)
 
@@ -297,6 +300,7 @@ async def test_request_song_updates_sing_progress(monkeypatch: pytest.MonkeyPatc
     async def fake_add_task(task_id: str, payload: dict) -> None:
         calls.append("register")
         added.append((task_id, dict(payload)))
+        return "ok"
 
     async def fake_post(url: str, json: dict | None = None, **_kwargs):
         calls.append("post")
@@ -314,7 +318,7 @@ async def test_request_song_updates_sing_progress(monkeypatch: pytest.MonkeyPatc
     monkeypatch.setattr(sing_mod, "request_song_msg", matcher)
     monkeypatch.setattr(submission_mod, "GroupConfig", lambda group_id: config)
     monkeypatch.setattr(submission_mod.TaskManager, "add_task", fake_add_task)
-    monkeypatch.setattr(submission_mod.HTTPXClient, "post", fake_post)
+    monkeypatch.setattr(submission_mod, "post_once", fake_post)
     monkeypatch.setattr(sing_mod, "finish_on_cooldown", fake_finish_on_cooldown)
     monkeypatch.setattr(submission_mod, "get_song_id", fake_get_song_id)
     monkeypatch.setattr(submission_mod, "ULID", lambda: "local-request-id")

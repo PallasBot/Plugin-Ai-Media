@@ -72,6 +72,7 @@ async def test_tts_direct_returns_a_durable_job_and_commit_time_cooldown(monkeyp
         "group_id": 3003,
         "user_id": 2002,
         "text": "你好",
+        "message_id": 4004,
     }
     refresh.assert_not_awaited()
     await result.effects[0].run()
@@ -112,17 +113,18 @@ async def test_submit_tts_request_registers_callback_before_remote_submit(monkey
 
     async def add_task(_request_id, _payload):
         calls.append("register")
+        return "ok"
 
     async def post(*_args, **_kwargs):
         calls.append("post")
-        response = MagicMock()
+        response = MagicMock(status_code=200)
         response.json.return_value = {"task_id": "remote-1"}
         return response
 
     monkeypatch.setattr(service_mod, "get_tts_config", lambda: tts_config())
     monkeypatch.setattr(service_mod.TaskManager, "add_task", add_task)
     monkeypatch.setattr(service_mod.TaskManager, "remove_task", AsyncMock())
-    monkeypatch.setattr(service_mod.HTTPXClient, "post", post)
+    monkeypatch.setattr(service_mod, "post_once", post)
     monkeypatch.setattr(service_mod, "tts_server_url", lambda _cfg: "http://media")
     monkeypatch.setattr(service_mod, "tts_auth_headers", lambda _cfg: {})
 

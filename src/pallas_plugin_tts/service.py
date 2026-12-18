@@ -5,32 +5,14 @@ import time
 from nonebot import logger
 from pallas.api.config import TaskManager
 from pallas.api.logging import format_plugin_event
-from pallas.core.shared.utils import HTTPXClient
+
+from pallas_plugin_ai_media_runtime.submit import dispatch_media_task, post_once
+from pallas_plugin_ai_media_runtime.submit import response_task_id as response_task_id
 
 from .config import get_tts_config, tts_auth_headers, tts_server_url
 
 TTS_TASK_TYPE = "tts"
 TTS_SUBMIT_FAILED_REPLY = "语音合成提交失败，请稍后再试。"
-
-
-def response_task_id(response) -> str:
-    try:
-        data = response.json() if response is not None else {}
-    except Exception as exc:
-        logger.warning("tts response json parse failed: {}", exc)
-        return ""
-    if not isinstance(data, dict):
-        return ""
-    raw = data.get("task_id")
-    return str(raw).strip() if raw is not None else ""
-
-
-def response_status_code(response) -> int | None:
-    try:
-        code = getattr(response, "status_code", None)
-        return int(code) if code is not None else None
-    except Exception:
-        return None
 
 
 async def submit_tts_request(payload: dict) -> str | None:
@@ -42,6 +24,8 @@ async def submit_tts_request(payload: dict) -> str | None:
     if not request_id or not text:
         raise ValueError("tts request_id and text are required")
 
+    if group_id <= 0:
+        return "牛牛说目前只支持群聊。"
     cfg = get_tts_config()
     task_payload = {
         "bot_id": str(bot_id),
@@ -52,7 +36,8 @@ async def submit_tts_request(payload: dict) -> str | None:
         "voice_only": True,
         "text_chars": len(text),
     }
-    await TaskManager.add_task(request_id, task_payload)
+    if isinstance(message_id := payload.get("message_id"), int) and message_id > 0:
+        task_payload["message_id"] = message_id
 
     endpoint = (cfg.tts_endpoint or "/v1/tts").strip() or "/v1/tts"
     if not endpoint.startswith("/"):
@@ -72,37 +57,26 @@ async def submit_tts_request(payload: dict) -> str | None:
             f"from user [{user_id}], {len(text)} chars",
         )
     )
-    try:
-        response = await HTTPXClient.post(
-            url,
-            json={"text": text},
-            headers=headers or None,
-            timeout=float(cfg.tts_timeout_sec),
-        )
-    except Exception as exc:
-        logger.warning("tts task submission to [{}] failed: {}", url, exc)
-        await TaskManager.remove_task(request_id)
+    result = await dispatch_media_task(
+        TaskManager,
+        post_once,
+        request_id=request_id,
+        payload=task_payload,
+        url=url,
+        body={"text": text},
+        headers=headers or None,
+        timeout_sec=float(cfg.tts_timeout_sec),
+    )
+    if result.state == "failed":
         return TTS_SUBMIT_FAILED_REPLY
-    if not response:
-        logger.warning(
-            "Bot [{}] tts request [{}] to [{}] failed in group [{}]",
-            bot_id,
-            request_id,
-            url,
-            group_id,
-        )
-        await TaskManager.remove_task(request_id)
-        return TTS_SUBMIT_FAILED_REPLY
-    remote_task_id = response_task_id(response)
-    if not remote_task_id:
-        await TaskManager.remove_task(request_id)
-        return TTS_SUBMIT_FAILED_REPLY
+    if result.state == "unknown":
+        return "语音任务暂未确认，请先等待结果，不要重复提交。"
+    remote_task_id = result.remote_task_id
     task_part = f", task [{remote_task_id}]" if remote_task_id != request_id else ""
     logger.info(
         format_plugin_event(
             "tts",
-            f"Bot [{bot_id}] tts request [{request_id}] accepted{task_part}, "
-            f"status [{response_status_code(response) or '-'}]",
+            f"Bot [{bot_id}] tts request [{request_id}] accepted{task_part}, status [{result.status or '-'}]",
         )
     )
     logger.info(
