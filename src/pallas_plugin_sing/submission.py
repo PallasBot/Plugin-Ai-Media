@@ -12,7 +12,7 @@ from ulid import ULID
 from pallas_plugin_tts.config import tts_auth_headers
 
 from .config import get_sing_config, sing_server_url
-from .ncm_login import get_song_id
+from .ncm_login import get_song_id, get_song_title_with_artist
 
 ACCEPTED_REPLY = "欢呼吧！"
 FAILED_REPLY = "我习惯了站着不动思考。有时候啊，也会被大家突然戳一戳，看看睡着了没有。"
@@ -170,6 +170,12 @@ async def submit_registered_task(
     url: str,
     body: dict,
 ) -> tuple[object | None, str]:
+    if payload.get("task_type") in {"sing", "request"} and payload.get("song_id"):
+        song = await get_song_title_with_artist(payload["song_id"])
+        if song:
+            payload["song_name"], artists = song
+            if artists:
+                payload["song_artist"] = " / ".join(artists)
     await TaskManager.add_task(request_id, payload)
     try:
         response = await HTTPXClient.post(url, json=body, headers=tts_auth_headers() or None)

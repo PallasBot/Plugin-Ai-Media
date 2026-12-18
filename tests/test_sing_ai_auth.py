@@ -84,12 +84,15 @@ def patch_sing_env(monkeypatch: pytest.MonkeyPatch, endpoint_response: JsonRespo
 async def test_sing_submission_sends_bearer(monkeypatch: pytest.MonkeyPatch, ai_token: str) -> None:
     post = patch_sing_env(monkeypatch, JsonResponse({"task_id": "remote-sing"}))
     monkeypatch.setattr(submission_mod, "get_song_id", AsyncMock(return_value="123"))
+    monkeypatch.setattr(submission_mod, "get_song_title_with_artist", AsyncMock(return_value=("青花瓷", ["周杰伦"])))
 
     reply = await submission_mod.submit_sing(
         submission_mod.SingSubmission(bot_id=1, group_id=2, user_id=3, speaker="pallas", song_query="青花瓷")
     )
 
     assert reply == submission_mod.ACCEPTED_REPLY
+    assert submission_mod.TaskManager.added[0][1]["song_name"] == "青花瓷"
+    assert submission_mod.TaskManager.added[0][1]["song_artist"] == "周杰伦"
     url = post.await_args.args[0]
     assert url.startswith(f"{AI_ORIGIN}/api/sing/")
     assert post.await_args.kwargs["headers"] == BEARER
@@ -112,12 +115,15 @@ async def test_play_submission_sends_bearer(monkeypatch: pytest.MonkeyPatch, ai_
 async def test_request_song_submission_sends_bearer(monkeypatch: pytest.MonkeyPatch, ai_token: str) -> None:
     post = patch_sing_env(monkeypatch, JsonResponse({"task_id": "remote-request"}))
     monkeypatch.setattr(submission_mod, "get_song_id", AsyncMock(return_value="123"))
+    monkeypatch.setattr(submission_mod, "get_song_title_with_artist", AsyncMock(return_value=("青花瓷", ["周杰伦"])))
 
     reply = await submission_mod.submit_request_song(
         submission_mod.RequestSongSubmission(bot_id=1, group_id=2, user_id=3, song_name="青花瓷")
     )
 
     assert reply == submission_mod.ACCEPTED_REPLY
+    assert submission_mod.TaskManager.added[0][1]["song_name"] == "青花瓷"
+    assert submission_mod.TaskManager.added[0][1]["song_artist"] == "周杰伦"
     assert post.await_args.args[0].startswith(f"{AI_ORIGIN}/api/request/")
     assert post.await_args.kwargs["headers"] == BEARER
 
