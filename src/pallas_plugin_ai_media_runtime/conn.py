@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import hashlib
 import os
+from urllib.parse import urlsplit
 
 
 def resolve_ai_server_url(
@@ -30,3 +32,30 @@ def resolve_media_bearer_token(*, fallback: str = "") -> str:
         if value:
             return value
     return (fallback or "").strip()
+
+
+def media_submit_origin(base: str) -> str | None:
+    """Digest the actual configured HTTP base; never persist credentials or raw URLs."""
+    try:
+        parts = urlsplit(base.rstrip("/"))
+        host = parts.hostname
+        if (
+            parts.scheme not in {"http", "https"}
+            or host is None
+            or parts.username is not None
+            or parts.password is not None
+            or parts.query
+            or parts.fragment
+            or "?" in base
+            or "#" in base
+        ):
+            return None
+        port = parts.port if parts.port is not None else (443 if parts.scheme == "https" else 80)
+        if not 1 <= port <= 65535:
+            return None
+    except (ValueError, AttributeError):
+        return None
+    if ":" in host:
+        host = f"[{host}]"
+    canonical = f"{parts.scheme}://{host}:{port}{parts.path.rstrip('/')}"
+    return hashlib.sha256(canonical.encode()).hexdigest()

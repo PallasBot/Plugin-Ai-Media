@@ -6,15 +6,20 @@ from dataclasses import dataclass
 from nonebot import logger
 from pallas.api.config import GroupConfig, SingProgress, TaskManager
 from pallas.api.logging import format_plugin_event
-from pallas.api.utils import HTTPXClient
 from ulid import ULID
 
+from pallas_plugin_ai_media_runtime.conn import media_submit_origin
+from pallas_plugin_ai_media_runtime.submit import dispatch_media_task, post_once
+from pallas_plugin_ai_media_runtime.submit import response_status_code as response_status_code
+from pallas_plugin_ai_media_runtime.submit import response_task_id as response_task_id
 from pallas_plugin_tts.config import tts_auth_headers
 
 from .config import get_sing_config, sing_server_url
 from .ncm_login import get_song_id
 
 ACCEPTED_REPLY = "欢呼吧！"
+UNKNOWN_REPLY = "媒体任务暂未确认，请先等待结果，不要重复提交。"
+GROUP_ONLY_REPLY = "这个媒体命令目前只支持群聊。"
 FAILED_REPLY = "我习惯了站着不动思考。有时候啊，也会被大家突然戳一戳，看看睡着了没有。"
 
 # 记录消息 → 已提交任务，供撤回时取消未开始的投递（仅在任务尚未被 AI 回调消费时有效）
@@ -62,10 +67,10 @@ async def cancel_pending_task_for_message(group_id: int, message_id: int) -> boo
         return False
     try:
         task = await TaskManager.get_task(request_id)
-    except Exception as exc:
+    except Exception:
         logger.warning(
             f"Looking up pending sing task [{request_id}] for recalled message [{message_id}] in group [{group_id}] "
-            f"failed: {exc}"
+            "failed"
         )
         return False
     if task is None:
@@ -74,10 +79,10 @@ async def cancel_pending_task_for_message(group_id: int, message_id: int) -> boo
     forget_message_task(group_id, message_id)
     try:
         await TaskManager.remove_task(request_id)
-    except Exception as exc:
+    except Exception:
         logger.warning(
             f"Cancelling pending sing task [{request_id}] for recalled message [{message_id}] "
-            f"in group [{group_id}] failed: {exc}"
+            f"in group [{group_id}] failed"
         )
         return False
     logger.info(
@@ -133,26 +138,6 @@ def log_ignored_remote_task_id(local_task_id: str, remote_task_id: str, task_pay
     )
 
 
-def response_task_id(response) -> str:
-    try:
-        data = response.json() if response is not None else {}
-    except Exception as exc:
-        logger.warning("sing response json parse failed: {}", exc)
-        return ""
-    if not isinstance(data, dict):
-        return ""
-    raw = data.get("task_id")
-    return str(raw).strip() if raw is not None else ""
-
-
-def response_status_code(response) -> int | None:
-    try:
-        code = getattr(response, "status_code", None)
-        return int(code) if code is not None else None
-    except Exception:
-        return None
-
-
 def task_payload(*, bot_id: int, group_id: int, user_id: int, task_type: str) -> dict:
     return {
         "bot_id": bot_id,
@@ -163,29 +148,21 @@ def task_payload(*, bot_id: int, group_id: int, user_id: int, task_type: str) ->
     }
 
 
-async def submit_registered_task(
-    *,
-    request_id: str,
-    payload: dict,
-    url: str,
-    body: dict,
-) -> tuple[object | None, str]:
-    await TaskManager.add_task(request_id, payload)
-    try:
-        response = await HTTPXClient.post(url, json=body, headers=tts_auth_headers() or None)
-    except Exception as exc:
-        logger.warning("sing task submission to [{}] failed: {}", url, exc)
-        await TaskManager.remove_task(request_id)
-        return None, ""
-    remote_task_id = response_task_id(response)
-    if not response or not remote_task_id:
-        await TaskManager.remove_task(request_id)
-        return response, ""
-    log_ignored_remote_task_id(request_id, remote_task_id, payload)
-    return response, remote_task_id
+async def submit_registered_task(*, request_id: str, payload: dict, url: str, body: dict):
+    return await dispatch_media_task(
+        TaskManager,
+        post_once,
+        request_id=request_id,
+        payload=payload,
+        url=url,
+        body=body,
+        headers=tts_auth_headers() or None,
+    )
 
 
 async def submit_sing(request: SingSubmission) -> str:
+    if request.group_id <= 0:
+        return GROUP_ONLY_REPLY
     plugin_config = get_sing_config()
     logger.info(
         format_plugin_event(
@@ -208,7 +185,10 @@ async def submit_sing(request: SingSubmission) -> str:
     payload["speaker"] = request.speaker
     payload["chunk_index"] = request.chunk_index
     payload["key"] = request.key
-    url = f"{sing_server_url(plugin_config)}{plugin_config.sing_endpoint}/{request_id}"
+    base = sing_server_url(plugin_config)
+    if (origin := media_submit_origin(base)) is not None:
+        payload["media_submit_origin"] = origin
+    url = f"{base}{plugin_config.sing_endpoint}/{request_id}"
     logger.info(
         format_plugin_event(
             "sing",
@@ -216,7 +196,9 @@ async def submit_sing(request: SingSubmission) -> str:
             f"in group [{request.group_id}] from user [{request.user_id}] by speaker [{request.speaker}]",
         )
     )
-    response, remote_task_id = await submit_registered_task(
+    if request.message_id > 0:
+        payload["message_id"] = request.message_id
+    result = await submit_registered_task(
         request_id=request_id,
         payload=payload,
         url=url,
@@ -228,15 +210,17 @@ async def submit_sing(request: SingSubmission) -> str:
             "key": request.key,
         },
     )
-    if not remote_task_id:
+    if result.state == "failed":
         return FAILED_REPLY
     remember_message_task(request.group_id, request.message_id, request_id)
+    if result.state == "unknown":
+        return UNKNOWN_REPLY
+    remote_task_id = result.remote_task_id
     task_part = f", task [{remote_task_id}]" if remote_task_id != request_id else ""
     logger.info(
         format_plugin_event(
             "sing",
-            f"Bot [{request.bot_id}] sing request [{request_id}] accepted{task_part}, "
-            f"status [{response_status_code(response) or '-'}]",
+            f"Bot [{request.bot_id}] sing request [{request_id}] accepted{task_part}, status [{result.status or '-'}]",
         )
     )
     if request.chunk_index == 0:
@@ -254,6 +238,8 @@ async def submit_sing(request: SingSubmission) -> str:
 
 
 async def submit_play(request: PlaySubmission) -> str:
+    if request.group_id <= 0:
+        return GROUP_ONLY_REPLY
     plugin_config = get_sing_config()
     logger.info(
         format_plugin_event(
@@ -270,7 +256,10 @@ async def submit_play(request: PlaySubmission) -> str:
         task_type="play",
     )
     payload["speaker"] = request.speaker
-    url = f"{sing_server_url(plugin_config)}{plugin_config.play_endpoint}/{request_id}"
+    base = sing_server_url(plugin_config)
+    if (origin := media_submit_origin(base)) is not None:
+        payload["media_submit_origin"] = origin
+    url = f"{base}{plugin_config.play_endpoint}/{request_id}"
     logger.info(
         format_plugin_event(
             "play",
@@ -278,21 +267,25 @@ async def submit_play(request: PlaySubmission) -> str:
             f"in group [{request.group_id}] from user [{request.user_id}] by speaker [{request.speaker}]",
         )
     )
-    response, remote_task_id = await submit_registered_task(
+    if request.message_id > 0:
+        payload["message_id"] = request.message_id
+    result = await submit_registered_task(
         request_id=request_id,
         payload=payload,
         url=url,
         body={"speaker": request.speaker},
     )
-    if not remote_task_id:
+    if result.state == "failed":
         return FAILED_REPLY
     remember_message_task(request.group_id, request.message_id, request_id)
+    if result.state == "unknown":
+        return UNKNOWN_REPLY
+    remote_task_id = result.remote_task_id
     task_part = f", task [{remote_task_id}]" if remote_task_id != request_id else ""
     logger.info(
         format_plugin_event(
             "play",
-            f"Bot [{request.bot_id}] play request [{request_id}] accepted{task_part}, "
-            f"status [{response_status_code(response) or '-'}]",
+            f"Bot [{request.bot_id}] play request [{request_id}] accepted{task_part}, status [{result.status or '-'}]",
         )
     )
     logger.info(
@@ -306,6 +299,8 @@ async def submit_play(request: PlaySubmission) -> str:
 
 
 async def submit_request_song(request: RequestSongSubmission) -> str:
+    if request.group_id <= 0:
+        return GROUP_ONLY_REPLY
     plugin_config = get_sing_config()
     logger.info(
         format_plugin_event(
@@ -317,7 +312,7 @@ async def submit_request_song(request: RequestSongSubmission) -> str:
     song_id = await get_song_id(request.song_name)
     if not song_id:
         return FAILED_REPLY
-    request_id = str(ULID())
+    request_id = request.request_id or str(ULID())
     payload = task_payload(
         bot_id=request.bot_id,
         group_id=request.group_id,
@@ -325,7 +320,10 @@ async def submit_request_song(request: RequestSongSubmission) -> str:
         task_type="request",
     )
     payload["song_id"] = song_id
-    url = f"{sing_server_url(plugin_config)}{plugin_config.request_endpoint}/{request_id}"
+    base = sing_server_url(plugin_config)
+    if (origin := media_submit_origin(base)) is not None:
+        payload["media_submit_origin"] = origin
+    url = f"{base}{plugin_config.request_endpoint}/{request_id}"
     logger.info(
         format_plugin_event(
             "request",
@@ -334,21 +332,25 @@ async def submit_request_song(request: RequestSongSubmission) -> str:
             f"(id [{song_id}])",
         )
     )
-    response, remote_task_id = await submit_registered_task(
+    if request.message_id > 0:
+        payload["message_id"] = request.message_id
+    result = await submit_registered_task(
         request_id=request_id,
         payload=payload,
         url=url,
         body={"song_id": song_id},
     )
-    if not remote_task_id:
+    if result.state == "failed":
         return FAILED_REPLY
     remember_message_task(request.group_id, request.message_id, request_id)
+    if result.state == "unknown":
+        return UNKNOWN_REPLY
+    remote_task_id = result.remote_task_id
     task_part = f", task [{remote_task_id}]" if remote_task_id != request_id else ""
     logger.info(
         format_plugin_event(
             "request",
-            f"Bot [{request.bot_id}] song request [{request_id}] accepted{task_part}, "
-            f"status [{response_status_code(response) or '-'}]",
+            f"Bot [{request.bot_id}] song request [{request_id}] accepted{task_part}, status [{result.status or '-'}]",
         )
     )
     await GroupConfig(request.group_id).update_sing_progress(SingProgress(song_id=str(song_id), chunk_index=0, key=0))
