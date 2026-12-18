@@ -152,3 +152,54 @@ async def test_get_song_id_returns_none_when_request_raises(monkeypatch: pytest.
     monkeypatch.setattr(ncm_login, "ncm_api_headers", lambda: {"Authorization": "Bearer secret-token"})
 
     assert await ncm_login.get_song_id("青花瓷") is None
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("name", [None, 123, True, [], {}, "  "])
+async def test_song_title_rejects_non_string_name(monkeypatch, name):
+    get = AsyncMock(return_value=JsonResponse({"name": name, "artists": ["周杰伦"]}))
+    monkeypatch.setattr(ncm_login.HTTPXClient, "get", get)
+    monkeypatch.setattr(ncm_login, "ncm_api_headers", lambda: {"Authorization": "Bearer fixture"})
+    assert await ncm_login.get_song_title_with_artist(123) is None
+
+
+@pytest.mark.asyncio
+async def test_song_title_preserves_artist_order_and_ignores_non_strings(monkeypatch):
+    get = AsyncMock(
+        return_value=JsonResponse({"name": " 青花瓷 ", "artists": [None, 12, " 周杰伦 ", "", {}, " 歌手乙 "]})
+    )
+    monkeypatch.setattr(ncm_login.HTTPXClient, "get", get)
+    monkeypatch.setattr(ncm_login, "ncm_api_headers", lambda: {"Authorization": "Bearer fixture"})
+    assert await ncm_login.get_song_title_with_artist(123) == ("青花瓷", ["周杰伦", "歌手乙"])
+
+
+@pytest.mark.asyncio
+async def test_best_effort_song_details_do_not_retry_or_follow_redirects(monkeypatch):
+    import httpx
+
+    requests = []
+    warnings = []
+    monkeypatch.setattr(ncm_login, "logger", SimpleNamespace(warning=lambda *args: warnings.append(args)))
+
+    async def fail(request):
+        requests.append(request)
+        raise httpx.ConnectTimeout("private fixture exception")
+
+    client_factory = httpx.AsyncClient
+    monkeypatch.setattr(
+        ncm_login.httpx,
+        "AsyncClient",
+        lambda **kwargs: client_factory(transport=httpx.MockTransport(fail), **kwargs),
+    )
+    retrying_get = AsyncMock()
+    monkeypatch.setattr(ncm_login.HTTPXClient, "get", retrying_get)
+    monkeypatch.setattr(ncm_login, "ncm_api_headers", lambda: {"Authorization": "Bearer fixture"})
+    monkeypatch.setattr(ncm_login, "sing_server_url", lambda: "http://media:9099")
+    assert await ncm_login.get_song_title_with_artist(123, single_attempt_timeout=1) is None
+    assert len(requests) == 1
+    assert warnings == []
+    retrying_get.assert_not_awaited()
+
+    retrying_get.side_effect = RuntimeError("interactive failure")
+    assert await ncm_login.get_song_title_with_artist(123) is None
+    assert len(warnings) == 1

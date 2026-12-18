@@ -15,7 +15,7 @@
 
 ## 安装方式
 
-需已安装 [Pallas-Bot](https://github.com/PallasBot/Pallas-Bot) **≥ 4.0**，并部署 [Pallas-Bot-AI](https://github.com/PallasBot/Pallas-Bot-AI)。
+最低支持 [Pallas-Bot v4.5.0](https://github.com/PallasBot/Pallas-Bot/releases/tag/v4.5.0)（`d9b0e687`），并需部署 [Pallas-Bot-AI](https://github.com/PallasBot/Pallas-Bot-AI)。控制台展示歌名、歌手和任务来源需要媒体任务台账，预计随 Bot v4.6.0 和配套 WebUI 提供。完整提交号见 [兼容性清单](release-manifest.json)。
 
 推荐直接在控制台插件商店安装，或在本体项目中执行：
 

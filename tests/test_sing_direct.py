@@ -64,7 +64,7 @@ async def test_sing_direct_returns_durable_submission_job_and_commit_time_cooldo
     result = await direct_mod.sing(context)
 
     assert result.fallback_to_matcher is False
-    assert result.replies == ()
+    assert [reply.message for reply in result.replies] == ["欢呼吧！"]
     assert len(result.work_jobs) == 1
     assert result.work_jobs[0].kind == "sing.submit"
     assert result.work_jobs[0].idempotency_key == "sing:1001:3003:4004"
@@ -159,10 +159,7 @@ async def test_sing_work_handler_returns_submission_reply(monkeypatch: pytest.Mo
         "chunk_index": 0,
     })
 
-    assert result is not None
-    assert result.actions[0].action == "send_group_msg"
-    assert result.actions[0].target_bot_id == 1001
-    assert result.actions[0].payload == {"group_id": 3003, "message_text": "欢呼吧！"}
+    assert result is None
     request = work_handler_mod.submit_sing.await_args.args[0]
     assert request.request_id == "request-1"
 
@@ -184,7 +181,7 @@ async def test_request_song_work_handler_skips_empty_reply(monkeypatch: pytest.M
 
 @pytest.mark.asyncio
 async def test_submit_play_generates_request_id_for_legacy_random_play(monkeypatch: pytest.MonkeyPatch) -> None:
-    response = MagicMock()
+    response = MagicMock(status_code=200)
     response.json.return_value = {"task_id": "remote-1"}
     monkeypatch.setattr(submission_mod, "get_sing_config", lambda: sing_config(
         play_endpoint="/api/play",
@@ -193,28 +190,29 @@ async def test_submit_play_generates_request_id_for_legacy_random_play(monkeypat
     ))
     monkeypatch.setattr(submission_mod, "sing_server_url", lambda _config: "http://media")
     monkeypatch.setattr(submission_mod, "ULID", lambda: "request-1")
-    monkeypatch.setattr(submission_mod.TaskManager, "add_task", AsyncMock())
+    monkeypatch.setattr(submission_mod.TaskManager, "add_task", AsyncMock(return_value="ok"))
     monkeypatch.setattr(submission_mod.TaskManager, "remove_task", AsyncMock())
-    monkeypatch.setattr(submission_mod.HTTPXClient, "post", AsyncMock(return_value=response))
+    monkeypatch.setattr(submission_mod, "post_once", AsyncMock(return_value=response))
 
     message = await submission_mod.submit_play(submission_mod.PlaySubmission(1001, 3003, 2002, "pallas"))
 
     assert message == submission_mod.ACCEPTED_REPLY
-    submission_mod.HTTPXClient.post.assert_awaited_once()
-    assert submission_mod.HTTPXClient.post.await_args.kwargs["json"] == {"speaker": "pallas"}
+    submission_mod.post_once.assert_awaited_once()
+    assert submission_mod.post_once.await_args.kwargs["json"] == {"speaker": "pallas"}
 
 
 @pytest.mark.asyncio
-async def test_submit_sing_registers_before_post_and_cleans_up_missing_task_id(
+async def test_submit_sing_registers_before_post_and_preserves_binding_without_ack(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     calls: list[str] = []
     remove_task = AsyncMock()
-    response = MagicMock()
+    response = MagicMock(status_code=200)
     response.json.return_value = {}
 
     async def add_task(_task_id: str, _payload: dict) -> None:
         calls.append("register")
+        return "ok"
 
     async def post(*_args, **_kwargs):
         calls.append("post")
@@ -228,11 +226,12 @@ async def test_submit_sing_registers_before_post_and_cleans_up_missing_task_id(
     )
     monkeypatch.setattr(submission_mod, "get_sing_config", lambda: config)
     monkeypatch.setattr(submission_mod, "get_song_id", AsyncMock(return_value=1474697449))
+    monkeypatch.setattr(submission_mod, "get_song_title_with_artist", AsyncMock(return_value=None))
     monkeypatch.setattr(submission_mod, "sing_server_url", lambda _config: "http://media")
     monkeypatch.setattr(submission_mod, "ULID", lambda: "request-1")
     monkeypatch.setattr(submission_mod.TaskManager, "add_task", add_task)
     monkeypatch.setattr(submission_mod.TaskManager, "remove_task", remove_task)
-    monkeypatch.setattr(submission_mod.HTTPXClient, "post", post)
+    monkeypatch.setattr(submission_mod, "post_once", post)
 
     message = await submission_mod.submit_sing(
         submission_mod.SingSubmission(
@@ -246,5 +245,5 @@ async def test_submit_sing_registers_before_post_and_cleans_up_missing_task_id(
     )
 
     assert calls == ["register", "post"]
-    assert message == submission_mod.FAILED_REPLY
-    remove_task.assert_awaited_once_with("request-1")
+    assert message == submission_mod.UNKNOWN_REPLY
+    remove_task.assert_not_awaited()
