@@ -76,6 +76,7 @@ async def test_four_submit_paths_preserve_binding(monkeypatch, capability, scena
     monkeypatch.setattr(sing_submission, "sing_server_url", lambda _cfg: base)
     monkeypatch.setattr(sing_submission, "tts_auth_headers", dict)
     monkeypatch.setattr(sing_submission, "get_song_id", AsyncMock(return_value="123"))
+    monkeypatch.setattr(sing_submission, "get_song_title_with_artist", AsyncMock(return_value=None))
     monkeypatch.setattr(
         sing_submission, "GroupConfig", lambda _group_id: SimpleNamespace(update_sing_progress=group_progress)
     )
