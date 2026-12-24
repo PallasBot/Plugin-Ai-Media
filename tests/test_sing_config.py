@@ -26,7 +26,8 @@ def _load_sing_config_module():
         "pallas_plugin_sing.config",
         config_path,
     )
-    assert spec and spec.loader
+    assert spec
+    assert spec.loader
     module = importlib.util.module_from_spec(spec)
     sys.modules["pallas_plugin_sing.config"] = module
     spec.loader.exec_module(module)
@@ -114,6 +115,12 @@ def test_apply_sing_speakers_to_menu_data_lists_voices() -> None:
             "trigger_condition": "牛牛点歌 歌曲名",
             "detail_des": "播放原曲。",
         },
+        {
+            "func": "随机播放",
+            "trigger_condition": "牛牛唱歌",
+            "command_permission": "sing.play",
+            "detail_des": "不带歌名，按音色随机播放。",
+        },
     ]
     out = sing_config.apply_sing_speakers_to_menu_data(
         menu,
@@ -121,6 +128,9 @@ def test_apply_sing_speakers_to_menu_data_lists_voices() -> None:
     )
     assert out[0]["trigger_condition"] == "〈音色〉唱歌 歌曲名 [key=±N]"
     assert out[1]["trigger_condition"] == "〈音色〉点歌 歌曲名"
+    assert out[2]["trigger_condition"] == "〈音色〉唱歌"
+    assert out[2]["command_permission"] == "sing.play"
+    assert "· 牛牛、帕拉斯" in out[2]["detail_des"]
     assert "· 牛牛、帕拉斯" in out[0]["detail_des"]
     assert "pallas" not in out[0]["detail_des"]
     assert "\n\n可用音色：" in out[0]["detail_des"]
@@ -129,6 +139,9 @@ def test_apply_sing_speakers_to_menu_data_lists_voices() -> None:
     assert again[0]["detail_des"].count("可用音色：") == 1
     assert "· 牛牛" in again[0]["detail_des"]
     assert "帕拉斯" not in again[0]["detail_des"]
+    assert again[2]["trigger_condition"] == "〈音色〉唱歌"
+    assert again[2]["detail_des"].count("可用音色：") == 1
+    assert again[2]["command_permission"] == "sing.play"
 
 
 def test_sync_sing_help_menu_updates_usage_and_menu() -> None:
@@ -154,5 +167,6 @@ def test_sync_sing_help_menu_updates_usage_and_menu() -> None:
     assert text == "牛牛、帕拉斯"
     assert "pallas" not in text
     assert "可用音色" in meta.usage
+    assert "〈音色〉唱歌 — 不指定歌名，按音色随机播放" in meta.usage
     assert meta.extra["menu_data"][0]["trigger_condition"].startswith("〈音色〉")
     assert "· 牛牛、帕拉斯" in meta.extra["menu_data"][0]["detail_des"]

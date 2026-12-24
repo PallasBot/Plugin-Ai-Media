@@ -38,12 +38,13 @@ from .submission import (
 
 __plugin_meta__ = PluginMetadata(
     name="牛牛唱歌",
-    description="群内 AI 翻唱、点歌与续唱。",
+    description="群内 AI 翻唱、随机播放、续唱、点歌与查歌名。",
     usage=join_usage(
         usage_line("牛牛唱歌 〈歌曲名〉 [key=±N]", "AI 翻唱，可调音调"),
+        usage_line("牛牛唱歌", "不指定歌名，按音色随机播放"),
         usage_line("牛牛继续唱 / 牛牛接着唱", "续唱上一首"),
         usage_line("牛牛点歌 〈歌曲名〉", "播放网易云原曲"),
-        usage_line("牛牛什么歌 / 牛牛哪首歌 / 牛牛啥歌", "查询当前曲目"),
+        usage_line("牛牛什么歌 / 牛牛哪首歌 / 牛牛啥歌", "查询本群记录的歌名与歌手"),
     ),
     type="application",
     homepage=PLUGIN_HOMEPAGE,
@@ -157,8 +158,25 @@ __plugin_meta__ = PluginMetadata(
                 "trigger_scene": SCENE_GROUP,
                 "trigger_condition": "牛牛唱歌 歌曲名 [key=±N]",
                 "command_permission": "sing.sing",
-                "brief_des": "AI 翻唱指定歌曲",
-                "detail_des": "按歌名搜索并翻唱，可用 key=±N 调整音调；每次会返回一段音频。",
+                "brief_des": "按歌名 AI 翻唱，可调音调、分段播放",
+                "detail_des": (
+                    "例如「牛牛唱歌 青花瓷 key=+2」，key 必须为 -12 到 12 的整数，省略时为 0。"
+                    "每次返回一段音频，下一段可用「牛牛继续唱」。撤回命令可取消尚未开始投递的任务，"
+                    "已进入回调或已发出的音频不会因此撤回。"
+                ),
+            },
+            {
+                "func": "随机播放",
+                "group": "唱歌与点歌",
+                "trigger_method": "on_message",
+                "trigger_scene": SCENE_GROUP,
+                "trigger_condition": "牛牛唱歌",
+                "command_permission": "sing.play",
+                "brief_des": "不带歌名，按音色随机播放",
+                "detail_des": (
+                    "直接发送「牛牛唱歌」，不加歌名或 key 参数，即按所选音色随机播放歌曲。"
+                    "如需 AI 翻唱指定歌曲，请在唱歌命令后加歌名。撤回命令可取消尚未开始投递的任务。"
+                ),
             },
             {
                 "func": "继续唱",
@@ -167,8 +185,12 @@ __plugin_meta__ = PluginMetadata(
                 "trigger_scene": SCENE_GROUP,
                 "trigger_condition": "牛牛继续唱 / 牛牛接着唱",
                 "command_permission": "sing.sing",
-                "brief_des": "继续上次未完成的歌曲",
-                "detail_des": "接着唱上一次没唱完的那首歌，继续返回下一段片段。",
+                "brief_des": "沿用本群上次曲目和音调，续唱下一段",
+                "detail_des": (
+                    "发送「牛牛继续唱」或「牛牛接着唱」继续本群最近记录的歌曲，"
+                    "沿用此前音调并播放下一段，无需重复输入歌名；没有可续唱记录时不发音频。"
+                    "撤回命令可取消尚未开始投递的任务。"
+                ),
             },
             {
                 "func": "点歌",
@@ -177,8 +199,12 @@ __plugin_meta__ = PluginMetadata(
                 "trigger_scene": SCENE_GROUP,
                 "trigger_condition": "牛牛点歌 歌曲名",
                 "command_permission": "sing.request_song",
-                "brief_des": "播放网易云原曲",
-                "detail_des": "按歌名搜索原曲并播放；如果登录状态可用，也能点需要会员权限的歌。",
+                "brief_des": "按歌名播放网易云原曲，不进行 AI 翻唱",
+                "detail_des": (
+                    "例如「牛牛点歌 青花瓷」，按歌名搜索并播放网易云原曲。"
+                    "部分歌曲需网易云登录或相应会员权限，不保证所有歌曲都可播放。"
+                    "撤回命令可取消尚未开始投递的任务。"
+                ),
             },
             {
                 "func": "牛牛什么歌",
@@ -187,8 +213,11 @@ __plugin_meta__ = PluginMetadata(
                 "trigger_scene": SCENE_GROUP,
                 "trigger_condition": "牛牛什么歌 / 牛牛哪首歌 / 牛牛啥歌",
                 "command_permission": "sing.song_title",
-                "brief_des": "查询当前播放的歌曲名",
-                "detail_des": "查看牛牛当前正在唱的是哪一首歌。",
+                "brief_des": "查询本群记录的歌名与歌手",
+                "detail_des": (
+                    "发送「牛牛什么歌」「牛牛哪首歌」或「牛牛啥歌」，"
+                    "查询本群最近记录的曲目及歌手；没有曲目记录时不回复。"
+                ),
             },
             {
                 "func": "网易云登录",
@@ -197,27 +226,34 @@ __plugin_meta__ = PluginMetadata(
                 "trigger_scene": SCENE_PRIVATE,
                 "trigger_condition": "网易云登录 / 网易云登出",
                 "command_permissions": ["sing.ncm_login", "sing.ncm_logout"],
-                "brief_des": "绑定或解绑网易云",
-                "detail_des": "私聊按提示完成登录或登出，用于点歌和播放需要网易云登录支持的内容。",
+                "brief_des": "管理员私聊绑定或解绑网易云账号",
+                "detail_des": (
+                    "默认仅超管可用。私聊发送「网易云登录」并按提示完成登录，"
+                    "或发送「网易云登出」清除登录状态；登录用于播放需要账号授权的内容。"
+                ),
             },
         ],
         "knowledge_sources": [
             knowledge_source_row(
                 source_id="sing.faq",
                 title="牛牛唱歌说明",
-                description="AI 翻唱、点歌与续唱",
+                description="AI 翻唱、随机播放、点歌与续唱",
                 chunks=[
                     {
                         "title": "AI 翻唱",
-                        "content": ("发送「牛牛唱歌 歌曲名」可 AI 翻唱；可选 key=±N 调整音调（-12 到 12）。"),
-                        "keywords": "唱歌,翻唱,牛牛唱歌,key,音调",
+                        "content": (
+                            "发送「牛牛唱歌 歌曲名」可 AI 翻唱；可在歌名后加 key=±N 调整音调"
+                            "（整数 -12 到 12，默认 0）。单独发送「牛牛唱歌」不指定歌名或 key，按音色随机播放。"
+                            "撤回唱歌、续唱、随机播放、点歌命令可以取消尚未开始投递的任务。"
+                        ),
+                        "keywords": "唱歌,翻唱,牛牛唱歌,key,音调,随机播放,撤回",
                     },
                     {
                         "title": "续唱与点歌",
                         "content": (
-                            "「牛牛继续唱 / 牛牛接着唱」续唱上一首；"
+                            "「牛牛继续唱 / 牛牛接着唱」续唱本群最近记录的歌曲，沿用音调；"
                             "「牛牛点歌 歌曲名」播放网易云原曲；"
-                            "「牛牛什么歌 / 牛牛哪首歌 / 牛牛啥歌」查询当前曲目。"
+                            "「牛牛什么歌 / 牛牛哪首歌 / 牛牛啥歌」查询本群记录的曲目和歌手。"
                         ),
                         "keywords": "继续唱,接着唱,点歌,什么歌,原曲",
                     },
@@ -233,7 +269,7 @@ __plugin_meta__ = PluginMetadata(
                         "title": "与口令工具的分工",
                         "content": (
                             "闲聊中若用户要唱歌或点歌，可调用 sing.sing / sing.request_song 等工具；"
-                            "效果与「牛牛唱歌 / 牛牛点歌」一致，不要编造其它入口。"
+                            "效果与指定歌名的「牛牛唱歌 / 牛牛点歌」一致；随机播放请直接使用不带歌名的「牛牛唱歌」。"
                         ),
                         "keywords": "工具,口令,唱歌,点歌",
                     },

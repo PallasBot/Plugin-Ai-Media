@@ -155,6 +155,8 @@ def apply_sing_speakers_to_menu_data(
 
         if func == "牛牛唱歌":
             item["trigger_condition"] = "〈音色〉唱歌 歌曲名 [key=±N]"
+        elif func == "随机播放":
+            item["trigger_condition"] = "〈音色〉唱歌"
         elif func == "继续唱":
             item["trigger_condition"] = "〈音色〉继续唱 / 〈音色〉接着唱"
         elif func == "点歌":
@@ -184,9 +186,10 @@ def sync_sing_help_menu(
 
             lines = [
                 usage_line("〈音色〉唱歌 〈歌曲名〉 [key=±N]", "AI 翻唱，可调音调"),
+                usage_line("〈音色〉唱歌", "不指定歌名，按音色随机播放"),
                 usage_line("〈音色〉继续唱 / 〈音色〉接着唱", "续唱上一首"),
                 usage_line("〈音色〉点歌 〈歌曲名〉", "播放网易云原曲"),
-                usage_line("〈音色〉什么歌 / 哪首歌 / 啥歌", "查询当前曲目"),
+                usage_line("〈音色〉什么歌 / 〈音色〉哪首歌 / 〈音色〉啥歌", "查询歌名与歌手"),
             ]
             if speakers_help:
                 lines.append(usage_line("可用音色", speakers_help))

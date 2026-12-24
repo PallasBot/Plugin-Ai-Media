@@ -37,7 +37,7 @@ __plugin_meta__ = PluginMetadata(
     name="牛牛说",
     description="把文字念成语音发出去。",
     usage=join_usage(
-        usage_line("牛牛说 你好呀", "文字转语音"),
+        usage_line("牛牛说 你好呀", "将单行文字合成为群语音"),
     ),
     type="application",
     homepage=PLUGIN_HOMEPAGE,
@@ -93,8 +93,12 @@ __plugin_meta__ = PluginMetadata(
                 "trigger_scene": SCENE_GROUP,
                 "trigger_condition": "牛牛说 你好呀",
                 "command_permission": f"{PLUGIN_ID}.speak",
-                "brief_des": "文字转语音",
-                "detail_des": "在「牛牛说」后加空格跟上要念的内容，例如「牛牛说 你好呀」。",
+                "brief_des": "将单行文字转为群语音，字数受配置限制",
+                "detail_des": (
+                    "发送「牛牛说 你好呀」，命令后需有空格及非空正文；多行输入只读取第一行。"
+                    "单次字数上限由 TTS 配置的 tts_max_chars 决定（默认 200 字，管理员可调整），"
+                    "超出时请缩短后重试。需启用牛牛说并配置可用的媒体服务。"
+                ),
             },
         ],
         "knowledge_sources": [
@@ -106,7 +110,8 @@ __plugin_meta__ = PluginMetadata(
                     {
                         "title": "牛牛说",
                         "content": (
-                            "发送「牛牛说 你好呀」（中间有空格）可将文字合成语音发出；"
+                            "发送「牛牛说 你好呀」（中间有空格）可将文字合成群语音；多行只读第一行，"
+                            "单次字数上限由 TTS 配置决定（默认 200 字），超出请缩短后重试。"
                             "酒后对话是否自动跟语音由智能对话配置决定。"
                         ),
                         "keywords": "牛牛说,TTS,语音,念,读出来,念出来",
