@@ -79,10 +79,18 @@ __plugin_meta__ = PluginMetadata(
         ],
         "llm_tools": [
             llm_command_tool_row(
+                name="sing.play",
+                command_id="sing.play",
+                description="用户明确要求随便唱一首、随机唱歌时，随机播放已有歌曲并以语音发送。指定歌名或续唱时不用。",
+                parameters={"type": "object", "properties": {}},
+                command_template="牛牛唱歌",
+                hints=["随便唱", "随机唱"],
+            ),
+            llm_command_tool_row(
                 name="sing.sing",
                 command_id="sing.sing",
                 description=(
-                    "按歌名 AI 翻唱。用户明确给出歌名要求唱歌、唱一首、翻唱时使用；"
+                    "按歌名 AI 翻唱并以语音发送。用户明确给出歌名要求唱歌、唱一首、翻唱时使用；"
                     "禁止把「牛牛唱歌」「随机」「随便」等空命令当 song；"
                     "用户只发「牛牛唱歌」未点歌名时不要调用本工具（由随机播放命令处理）。"
                 ),
